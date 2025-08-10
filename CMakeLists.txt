@@ -16,7 +16,7 @@ set(CMAKE_CXX_STANDARD 17)
 
 #---- Add the subdirectory cmake ----
 
-find_package(PCL QUIET COMPONENTS common io)
+find_package(PCL QUIET COMPONENTS common io filters)
 
 find_package(benchmark QUIET)
 find_package(octomap QUIET)

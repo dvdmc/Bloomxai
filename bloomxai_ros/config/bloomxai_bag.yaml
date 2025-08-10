@@ -10,7 +10,7 @@
     occupancy_max_z: 100.0
 
     sensor_model:
-      max_range: -1.0
+      max_range: 4.5
       hit: 0.7
       miss: 0.4
       min: 0.12

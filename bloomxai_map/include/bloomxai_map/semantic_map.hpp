@@ -194,6 +194,8 @@ class SemanticMap {
 
   [[nodiscard]] bool isFree(const Bonxai::CoordT& coord) const;
 
+  double getResolution() const { return _resolution; }
+
   void getOccupiedVoxels(std::vector<Bonxai::CoordT>& coords);
 
   void getOccupiedVoxelsAndClass(std::vector<Bonxai::CoordT>& coords, std::vector<int>& classes);
@@ -203,6 +205,13 @@ class SemanticMap {
   void serializeToFile(const std::string& filename) const;
 
   void deserializeFromFile(const std::string& filename);
+
+  std::vector<std::vector<int>> generate2DGridMap(
+    const std::vector<float>& min,
+    const std::vector<float>& max,
+    const std::vector<int>& map_size,
+    const std::vector<int>& problematic_classes,
+    float th_z) const;
 
   template <typename PointT>
   void getOccupiedVoxels(std::vector<PointT>& points) {

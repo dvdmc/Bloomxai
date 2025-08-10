@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <mutex>
 
 #include "message_filters/subscriber.h"
 #include "pcl_conversions/pcl_conversions.h"
@@ -26,6 +27,7 @@
 #include "tf2_ros/create_timer_ros.h"
 #include "tf2_ros/message_filter.h"
 #include "tf2_ros/transform_listener.h"
+#include <nav_msgs/msg/occupancy_grid.hpp>
 
 #include "bonxai/bonxai.hpp"
 #include "bloomxai_map/pcl_utils.hpp"
@@ -53,8 +55,8 @@ namespace bloomxai_server {
     virtual void insertCloudCallback(const PointCloud2::ConstSharedPtr cloud);
   
    protected:
-    virtual void publishAll(const rclcpp::Time& rostime);
-  
+    virtual void publishAll();
+    
     OnSetParametersCallbackHandle::SharedPtr set_param_res_;
   
     rcl_interfaces::msg::SetParametersResult onParameter(
@@ -62,6 +64,8 @@ namespace bloomxai_server {
   
     rclcpp::Publisher<PointCloud2>::SharedPtr point_cloud_pub_;
     rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_;
+    rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr grid_map_pub_;
+
     message_filters::Subscriber<PointCloud2> point_cloud_sub_;
     std::shared_ptr<tf2_ros::MessageFilter<PointCloud2>> tf_point_cloud_sub_;
     // rclcpp::Service<BBoxSrv>::SharedPtr clear_bbox_srv_;
@@ -70,18 +74,28 @@ namespace bloomxai_server {
     std::shared_ptr<tf2_ros::TransformListener> tf2_listener_;
   
     rclcpp::Service<bloomxai_ros::srv::SaveMap>::SharedPtr save_srv_;
+    rclcpp::Service<bloomxai_ros::srv::SaveMap>::SharedPtr save_pgm_srv_;
     rclcpp::Service<bloomxai_ros::srv::LoadMap>::SharedPtr load_srv_;
 
+    rclcpp::TimerBase::SharedPtr vis_timer_;
     bool saveMapCallback(
         const std::shared_ptr<bloomxai_ros::srv::SaveMap::Request> request,
         const std::shared_ptr<bloomxai_ros::srv::SaveMap::Response> response
     );
+
+    bool savePGMMapCallback(
+        const std::shared_ptr<bloomxai_ros::srv::SaveMap::Request> request,
+        const std::shared_ptr<bloomxai_ros::srv::SaveMap::Response> response
+    );
+
+    bool sendGridMap() const;
 
     bool loadMapCallback(
         const std::shared_ptr<bloomxai_ros::srv::LoadMap::Request> request,
         const std::shared_ptr<bloomxai_ros::srv::LoadMap::Response> response
     );
 
+    mutable std::mutex bloomxai_mutex_;
     std::unique_ptr<BloomxaiT> bloomxai_;
     std::vector<Bonxai::CoordT> key_ray_;
   

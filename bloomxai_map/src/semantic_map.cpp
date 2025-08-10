@@ -38,7 +38,7 @@ void SemanticMap::addHitPoint(const Vector3D& point, const SemanticMap::VSemanti
 
   SemanticMap::VSemanticLogOds sem_log_odds =
       SemanticMap::vlogods(SemanticMap::regularizeSemantic(semantics));
-  
+
   // TODO(dvdmc): Check if only updating once causes artifacts
   if (cell->update_id != _update_count) {
     cell->occ_prob_log =
@@ -47,7 +47,7 @@ void SemanticMap::addHitPoint(const Vector3D& point, const SemanticMap::VSemanti
     cell->sem_prob_log = cell->sem_prob_log + sem_log_odds;
     // TODO(dvdmc): Check if clamping causes artifacts
     cell->sem_prob_log.cwiseMax(_options.clamp_min_sem_log).cwiseMin(_options.clamp_max_sem_log);
-    
+
     cell->update_id = _update_count;
     _hit_coords.push_back(coord);
   }
@@ -143,8 +143,12 @@ void SemanticMap::getOccupiedVoxels(std::vector<CoordT>& coords) {
 }
 
 void SemanticMap::getMapLimits(std::vector<float>& min, std::vector<float>& max) const {
-  min.clear();
-  max.clear();
+  min = {
+      std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
+      std::numeric_limits<float>::max()};
+  max = {
+      std::numeric_limits<float>::min(), std::numeric_limits<float>::min(),
+      std::numeric_limits<float>::min()};
 
   auto visitor = [&](SemCellT& cell, const CoordT& coord) {
     const auto p = _grid.coordToPos(coord);
@@ -167,7 +171,7 @@ void SemanticMap::getMapLimits(std::vector<float>& min, std::vector<float>& max)
 std::vector<int> SemanticMap::getMapXYSize() const {
   std::vector<float> min, max;
   getMapLimits(min, max);
-  return {int(max[0] - min[0]), int(max[1] - min[1])};
+  return {int((max[0] - min[0]) / _resolution) + 1, int((max[1] - min[1]) / _resolution) + 1};
 }
 
 void SemanticMap::getOccupiedVoxelsAndClass(
@@ -191,6 +195,52 @@ void SemanticMap::getFreeVoxels(std::vector<CoordT>& coords) {
     }
   };
   _grid.forEachCell(visitor);
+}
+
+std::vector<std::vector<int>> SemanticMap::generate2DGridMap(
+    const std::vector<float>& min, const std::vector<float>& max, const std::vector<int>& map_size,
+    const std::vector<int>& problematic_classes, float th_z) const {
+  std::vector<std::vector<int>> matrix(map_size[1], std::vector<int>(map_size[0], -1));
+
+  auto visitor = [&](SemCellT& cell, const CoordT& coord) {
+    int grid_coord_x = int(coord.x - (min[0] / _resolution));
+    int grid_coord_y = int(coord.y - (min[1] / _resolution));
+    float coord_z_th = th_z / _resolution;
+
+    bool is_problematic = false;
+    for (int c : problematic_classes) {
+      if (cell.argmax(cell.sem_prob_log) == c) {
+        is_problematic = true;
+        break;
+      }
+    }
+    //  std::cout << "Coord: " << coord.x << "," << coord.y << "," << coord.z << " grid: " <<
+    //  grid_coord_x
+    //           << "," << grid_coord_y << " size: " << map_size[0] << "," << map_size[1] <<
+    //           std::endl;
+    // std::cout << "Coord Z: " << coord.z << " coord_z_th: " << coord_z_th << std::endl;
+
+    // std::cout << "Map size: " << map_size[0] << ", " << map_size[1]
+    //           << " Matrix size: " << matrix.size() << ", " << matrix[0].size() << std::endl;
+    if (grid_coord_y < 0 || grid_coord_y >= map_size[1] || grid_coord_x < 0 ||
+        grid_coord_x >= map_size[0]) {
+      std::cerr << "Out-of-bounds write: (" << grid_coord_x << ", " << grid_coord_y << ")"
+                << std::endl;
+      return;  // or continue;
+    }
+
+    int prev_value = matrix[grid_coord_y][grid_coord_x];
+    if (coord.z > coord_z_th && cell.occ_prob_log > _options.occupancy_threshold_log) {
+      matrix[grid_coord_y][grid_coord_x] = 100;
+    } else if (is_problematic && prev_value != 100) {
+      matrix[grid_coord_y][grid_coord_x] = 51;
+    } else if (prev_value != 100 && prev_value != 51) {
+      matrix[grid_coord_y][grid_coord_x] = 0;
+    }
+  };
+
+  _grid.forEachCell(visitor);
+  return matrix;
 }
 
 }  // namespace Bloomxai
